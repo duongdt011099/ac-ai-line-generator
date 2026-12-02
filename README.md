@@ -124,6 +124,22 @@ A window lists every file, what it is for, and whether it is new or replaces a f
 
 Start a **Practice** or **Race** session with AI cars on that track. Generated files are also kept in the `ai_out` folder (**Open output folder** button).
 
+### More cars: add pit boxes (optional)
+
+A track only takes as many cars as it has pit boxes. To race with more, press **Add pit boxes…** (no need to generate first). A map of the pits opens:
+
+* grey boxes are the track's own pit boxes, red boxes are the ones you add; outlined green are the track's grid spots, filled green the added ones;
+* the track's own map picture (`map.png`) is laid over it, so you can see the real layout around the pits. Untick **Show the track map** to hide it;
+* **Add a parallel row** puts the new boxes in a second row right beside the track's own one, starting next to box 0: each new box sits beside one of the track's boxes, at the same angle. This keeps cars inside the pit lane, where adding to the end of the row would run past it. **Side: Auto** puts the row on the pit lane surface only. It uses the lane side if the lane stays wide enough to drive past, otherwise behind the boxes. **Rows apart** is the distance between the two rows. Press it again for a third row;
+* **Add to the row** puts the number of boxes you choose after the last box, then before the first one, at the same spacing and angle;
+* or click on the map to put a box there;
+* **drag any box** (pit box or grid spot, the track's own ones too) to move it. Turn the selected box with the **⟲ / ⟳** buttons, **Q / E**, or **Ctrl + mouse wheel** (Shift + wheel for 1°); **Turn round** or **F** flips it. Right-click an added box to delete it;
+* **Ctrl + click** selects more than one box (Ctrl + click again takes one out, **Ctrl + A** selects every pit box). Drag any selected box and they all move together, keeping their places; turning turns each one where it stands, and Delete removes the added ones. A new parallel row comes out already selected, so you can drag the whole row into place;
+* leave **Also add grid spots** on: a race needs a starting place for every car, so the grid is extended behind the track's own grid;
+* press **Save into track…**. Close Assetto Corsa first.
+
+The new boxes go into a small extra file (`ac_ailine_pits.kn5`) that the track loads. If you move or turn the track's own boxes, only their positions are changed in the track's model file, and the original file is kept as `<name>.kn5.bak-before-pit-editor`. **Put back where it was** undoes a move before you save. To take them out again, open **Add pit boxes…**, press **Remove all added**, then **Save into track…**. If AI cars use the pits, generate and install the pit lane again so it covers the new boxes.
+
 ---
 
 ## Troubleshooting
@@ -136,6 +152,7 @@ Start a **Practice** or **Race** session with AI cars on that track. Generated f
 | AI cars brush the walls | Raise **Distance from walls** (Advanced, e.g. 3.5) and generate again. |
 | AI is too slow in some corners | Generate without **AI hints**, or open `data\ai_hints.ini` in the track and delete that section (each one has a comment saying why it's there). |
 | I want the old AI back | In the track's `ai` and `data` folders, delete the new file and remove `.bak-…` from the old file's name. |
+| Content Manager still shows the old number of cars | Reopen the track in Content Manager. The count comes from the track's `ui_track.json`, which **Save into track…** updates. |
 
 ---
 
@@ -242,6 +259,20 @@ Running the generator on both checks the full pipeline.
    * `HINT` (0.95, or 0.92 for big crests) only for corners taken near the grip limit over a real crest, where the car goes at least 0.3 g light while turning hard;
    * `DANGER` (0.4-0.8, one side) where a wall (surface key containing `WALL`) is within 1.5 m of the outside of a fast corner, on the way out (off the brakes), where running wide hits it. Walls along straights and in braking zones are not flagged: on circuits lined with barriers (Le Mans, street tracks) that would make the AI cautious, and slow, into every corner.
    Each section has a comment saying why it is there, so the values are easy to tune by hand.
+
+### Pit box editor (technical)
+
+AC finds pit boxes and grid spots by dummy name (`AC_PIT_n`, `AC_START_n`) in any kn5 the track loads. The editor (`ac_ailine/pitboxes.py`, window in `piteditor.py`) adds them without touching the track's own models:
+
+* **Saving** writes `ac_ailine_pits.kn5` (`ac_ailine_pits_<layout>.kn5` for a layout). It holds only empty dummies: no textures, materials or meshes. A `[MODEL_n]` section loading it is added to `models.ini` (`models_<layout>.ini`), and `"pitboxes"` in the layout's `ui_track.json` is set to the new total. New dummies take the numbers the track does not use yet. The first time, the original `models.ini` and `ui_track.json` are kept as `….bak-before-pit-editor`. If the track had no `models.ini` (AC loads `<track>.kn5`), one is made with a marker line and removed again when all added boxes are.
+* **Placing boxes:** each of the track's boxes is measured against the middle of the pit lane surface: distance along it, sideways offset, angle to it and height above the surface. New boxes repeat the median spacing, offset and angle. Each new box faces the pit lane's local direction, so a curved pit lane is followed. A box is not placed where the pit surface is narrower than 80 % of its width at the existing boxes (entry and exit tapers), or where the car would stick out onto the racing surface.
+* **Parallel row:** each of the track's boxes gets a new one at the same distance along the pit lane middle and the same angle. Its sideways offset is the track box's own offset plus **Rows apart**. The default is the room one box takes across the row (car length and width turned by the row's angle) plus 1 m. The row starts beside box 0 and follows the numbering. Once every place beside the row is taken, the next row out (2×, 3× the distance) is tried; after that the rows carry on past the ends at the row's spacing. Every box stays off the racing surface and out of the narrowing entry / exit. On the lane side, the car must stand on the pit lane surface and leave at least 5 m to the far edge of the lane. **Auto** also requires the pit lane surface behind the boxes. Choosing **Behind the boxes** by hand drops that check, because garage floors are often not part of the pit surface.
+* **Grid spots** are measured along the track's installed `fast_lane.ai`, or along the grid's own direction when there is none. A staggered grid repeats every two spots, so the left / right pattern carries on. Spots stay on the road.
+* **Moving the track's own boxes:** the kn5 reader records where each dummy's local matrix is in the file and its parent's world matrix. Saving checks that those 64 bytes still hold what was read, keeps the original kn5 once as `….bak-before-pit-editor`, and writes the new local matrix (new world × inverse parent) in place. The file keeps its size and everything else in it.
+* Added grid spots are kept when the number of pit boxes changes: missing ones are continued from the grid, extra ones are dropped from the back.
+* **Map:** the `map.png` picture is drawn in its own colours (80 % opaque) at the place `data/map.ini` gives. Without a `map.ini` it is lined up with the road (`trackmap.map_overlay`) and left out if it doesn't fit.
+* **Several boxes at once:** a single dragged pit box lines up with the row (if that option is on); a dragged selection moves freely by the same offset, so rows keep their shape, with each box's height taken from the surface under it.
+* Re-opening the editor reads the boxes in `ac_ailine_pits.kn5` back as editable ones.
 
 ## Copyright and license
 

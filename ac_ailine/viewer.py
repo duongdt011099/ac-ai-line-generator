@@ -64,6 +64,8 @@ class MapViewer(ttk.Frame):
         self.cx = (self.ext[0] + self.ext[1]) / 2
         self.cz = (self.ext[2] + self.ext[3]) / 2
         self.scale = None           # metres per screen pixel
+        self.press_hook = None      # fn(event) -> True: the click is the caller's (no panning)
+        self.view_hook = None       # fn() after every redraw: draw canvas items on top of the map
         self.canvas.bind("<Configure>", self._on_resize)
         self.canvas.bind("<MouseWheel>", self._on_wheel)              # Windows / macOS
         self.canvas.bind("<Button-4>", lambda e: self._zoom_at(e.x, e.y, 1 / 1.25))   # Linux
@@ -92,6 +94,11 @@ class MapViewer(ttk.Frame):
         w, h = self._size()
         self.cx, self.cz = cx, cz
         self.scale = float(np.clip(2 * r / min(w, h), 0.01, self._fit_scale() * 4))
+        self._redraw()
+
+    def refresh(self):
+        """Draw the map again (after what draw() shows has changed)."""
+        self._base = None
         self._redraw()
 
     def _view(self):
@@ -133,7 +140,18 @@ class MapViewer(ttk.Frame):
         self._request_quick()
 
     def _on_press(self, e):
+        if self.press_hook is not None and self.press_hook(e):
+            self._drag = None
+            return
         self._drag = (e.x, e.y, self.cx, self.cz)
+
+    def to_world(self, sx, sy):
+        vx0, vz0, _, _ = self._view()
+        return vx0 + sx * self.scale, vz0 + sy * self.scale
+
+    def to_screen(self, wx, wz):
+        vx0, vz0, _, _ = self._view()
+        return (np.asarray(wx) - vx0) / self.scale, (np.asarray(wz) - vz0) / self.scale
 
     def _on_drag(self, e):
         if not self._drag or self.scale is None:
@@ -215,3 +233,5 @@ class MapViewer(ttk.Frame):
                 self.canvas.itemconfigure(self._item, image=self._photo)
         else:
             self._photo.paste(frame)
+        if self.view_hook is not None:
+            self.view_hook()

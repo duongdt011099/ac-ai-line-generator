@@ -50,6 +50,7 @@ class Kn5Model:
     version: int
     meshes: list[Mesh] = field(default_factory=list)
     dummies: dict[str, np.ndarray] = field(default_factory=dict)  # name -> 4x4 world
+    dummy_at: dict[str, tuple] = field(default_factory=dict)     # name -> (file offset of its local matrix, parent world)
 
 
 class _Buf:
@@ -141,6 +142,7 @@ def read_kn5(path: str, mesh_filter=None, read_meshes: bool = True) -> Kn5Model:
         b.byte()  # active
         world = parent_world
         if cls == 1:
+            model.dummy_at[name] = (b.o, parent_world)
             local = b.floats(16).astype(np.float64).reshape(4, 4)
             world = local @ parent_world
             model.dummies[name] = world

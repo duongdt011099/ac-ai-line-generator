@@ -147,9 +147,24 @@ def gp_test(out_dir):
         i = int(np.argmin(np.linalg.norm(c - [x, 0], axis=1)))
         p = c[i] + n[i] * lat
         return np.array([p[0], y[i] + 0.3, p[1]])
-    dums = [dummy("AC_START_0", translate(pos(140, 2)), []), dummy("AC_START_1", translate(pos(132, -2)), []),
-            dummy("AC_PIT_0", translate(np.r_[pc[80][0], py[80] + 0.3, pc[80][1]]), []),
-            dummy("AC_TIME_0_L", translate(pos(150, 8)), []), dummy("AC_TIME_0_R", translate(pos(150, -8)), [])]
+    def facing(p, t):
+        """Dummy at p whose local Z (the way the car faces) is t."""
+        t = np.asarray(t, float) / np.linalg.norm(t)
+        M = np.eye(4)
+        M[2, [0, 2]] = t
+        M[0, [0, 2]] = t[1], -t[0]
+        M[3, :3] = p
+        return M
+    # grid: staggered pairs, 8 m between rows, facing +x
+    dums = [dummy(f"AC_START_{k}", facing(pos(140 - 4 * k, 2 if k % 2 == 0 else -2), (1, 0)), []) for k in range(6)]
+    # pit boxes: a row of 6, 10 m apart, on the far side of the pit lane, angled 30 deg into the lane
+    for k in range(6):
+        j = 80 + 5 * k
+        p = pc[j] + side * 2.0
+        a = np.deg2rad(-30)
+        dums.append(dummy(f"AC_PIT_{k}", facing(np.r_[p[0], py[j] + 0.3, p[1]],
+                                                 (np.cos(a), np.sin(a) * np.sign(side[1]))), []))
+    dums += [dummy("AC_TIME_0_L", translate(pos(150, 8)), []), dummy("AC_TIME_0_R", translate(pos(150, -8)), [])]
     write_kn5(os.path.join(out_dir, "gp_test.kn5"), [track] + dums)
     with open(os.path.join(out_dir, "data", "surfaces.ini"), "w") as f:
         f.write("[SURFACE_0]\nKEY=ROAD\nIS_VALID_TRACK=1\n\n[SURFACE_1]\nKEY=KERB\nIS_VALID_TRACK=1\n\n"

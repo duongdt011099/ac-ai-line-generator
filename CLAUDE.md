@@ -6,7 +6,7 @@ Guidance for Claude Code when working in this repository.
 
 AC AI Line Generator builds Assetto Corsa AI files from a track's 3D model (`.kn5`):
 `ai/fast_lane.ai`, `ai/pit_lane.ai`, `data/side_l.csv`, `data/side_r.csv`, `data/ai_hints.ini`.
-It has a Tk desktop app (`ac_ailine/gui.py`) and a CLI (`ac_ailine/generate.py`). It runs on Windows, and the
+It has a Tk desktop app (`ac_ailine/gui.py`) and a CLI (`ac_ailine/generate.py`). **Add pit boxes…** opens a pit box editor that adds `AC_PIT_n` / `AC_START_n` dummies in an extra kn5. It runs on Windows, and the
 user's game is at `D:\steam\steamapps\common\assettocorsa\content\tracks`.
 
 ## Running
@@ -31,6 +31,8 @@ user's game is at `D:\steam\steamapps\common\assettocorsa\content\tracks`.
 | `junctions.py` | road-split detection, map-based decisions, junction drawings |
 | `racing_line.py` | min-curvature + grip-weighted optimisation, speed profile |
 | `pit.py` | `pit_lane.ai` (parallel-offset lane, wall clearance; road-following fallback) |
+| `pitboxes.py` | add pit boxes / grid spots: `load_scene`, `pit_row` / `grid_row` (continue the track's pattern), `Row.parallel_poses` + `parallel_valid` (second row beside the track's boxes), `save_scene` (dummy-only `ac_ailine_pits.kn5` + `models.ini` + `ui_track.json`; moved own boxes patched in place in the track's kn5, `patch_own`) |
+| `piteditor.py` | `PitEditor` window (map with `map.png` and boxes drawn as canvas items over `MapViewer`; every box draggable / turnable, Ctrl+click multi-select) |
 | `hints.py` | `ai_hints.ini` (rare, mild BRAKEHINT / HINT / one-sided DANGER) |
 | `aifile.py` | `.ai` format read/write (18-float payload, lookup grid), side CSVs |
 | `assets/` | `icon.ico`/`icon.png` (drawn by `make_icon.py`); `make_banner.py` draws `docs/banner.png` |

@@ -176,6 +176,40 @@ TIPS = {
     "install": "Copy the generated files into the track. You see the list first, choose which files to install "
                "and whether to keep backups of the ones being replaced.",
     "open_out": "Open the folder with the generated files (and preview.png).",
+    "pit_editor": "Add more pit boxes to this track so more cars can race on it. You place them on a map; "
+                  "the track's own files stay as they are (the new boxes go in a small extra file).",
+    "pe_add": "Add this many boxes continuing the track's own row: same spacing, same angle, same distance "
+              "from the pit lane. They go after the last box, then before the first one, until the pit lane "
+              "gets narrow or runs out.",
+    "pe_parallel": "Add this many boxes as a second row beside the track's own one, starting next to pit box 0: "
+                   "each new box sits beside one of the track's boxes, at the same angle and spacing. Use this when "
+                   "adding to the end of the row would put cars past the pit lane. Click again for a third row.",
+    "pe_side": "Which side of the track's boxes the new row goes on.\n"
+               "Lane side: between the boxes and the pit lane, only where the lane stays wide enough to drive past.\n"
+               "Behind the boxes: on the garage side, wherever it is off the track. The map doesn't show "
+               "walls, so check in AC that no car stands inside a garage wall.\nAuto: on the pit lane surface only, the lane side first, "
+               "else the side with more room.",
+    "pe_offset": "Distance between the middle of the track's row and the middle of the new row, in metres. "
+                 "The starting value is the room one box takes across the row plus 1 m.",
+    "pe_map": "Lay the track's own map picture (map.png) over the surfaces, placed with data/map.ini, to see the "
+              "real track layout around the pits. Greyed out when the track has no map.png.",
+    "pe_click": "On: a click on an empty part of the map adds a box there (dragging still moves the map).\n"
+                "Off: clicks only select boxes.",
+    "pe_snap": "On: pit boxes you click or drag keep in line with the row (same distance from the pit lane, same angle).\n"
+               "Off: they go exactly where you put them, still at the row's angle; turn them with Q / E.",
+    "pe_delete": "Delete the selected added boxes / grid spots (also: right-click, or the Delete key). "
+                 "The track's own boxes cannot be deleted, only moved and turned.",
+    "pe_turn": "Turn the selected boxes 5 degrees either way, or all the way round, each where it stands. "
+               "Also: Q / E keys, F, Ctrl + mouse wheel (Shift + wheel turns 1 degree). Ctrl+click selects "
+               "more than one box.",
+    "pe_reset": "Put the selected boxes of the track's own back where the track had them.",
+    "pe_undo": "Undo the last change (Ctrl+Z).",
+    "pe_clear": "Remove every added box. Save afterwards to take them out of the track as well.",
+    "pe_grid": "A race needs a starting place for every car. On: grid spots are added behind the track's grid, "
+               "following its left / right pattern along the AI line, so there is one for every pit box.",
+    "pe_save": "Write the changes into the track. You see the list of files first. Added boxes go in a small "
+               "extra file; moving the track's own boxes changes only their position in its model file (the "
+               "original is kept as a backup). Saving with no added boxes takes earlier ones out again.",
 }
 
 
@@ -328,8 +362,14 @@ class App(tk.Tk):
         self.b_gen.pack(fill="x", **pad)
         self.b_inst = ttk.Button(f, text="Install into AC…", command=self._install, state="disabled")
         self.b_inst.pack(fill="x", **pad)
-        self.b_open = ttk.Button(f, text="Open output folder", command=self._open_out, state="disabled")
-        self.b_open.pack(fill="x", **pad)
+        row = ttk.Frame(f)              # two buttons side by side: keeps the column short enough
+        row.pack(fill="x")
+        row.columnconfigure((0, 1), weight=1, uniform="b")
+        self.b_open = ttk.Button(row, text="Open output folder", command=self._open_out, state="disabled")
+        self.b_open.grid(row=0, column=0, sticky="we", **pad)
+        self.b_pits = ttk.Button(row, text="Add pit boxes…", command=self._pit_editor)
+        self.b_pits.grid(row=0, column=1, sticky="we", **pad)
+        tip(TIPS["pit_editor"], self.b_pits)
         tip(TIPS["generate"], self.b_gen)
         tip(TIPS["install"], self.b_inst)
         tip(TIPS["open_out"], self.b_open)
@@ -567,6 +607,17 @@ class App(tk.Tk):
         track, layout, _, out = self.last
         name = nice_track_name(self.v_tracks.get(), os.path.basename(track)) or os.path.basename(track)
         InstallDialog(self, track, layout, out, name, self.log)
+
+    def _pit_editor(self):
+        t = self.v_track.get()
+        if not t:
+            messagebox.showwarning("No track", "Choose a track first.")
+            return
+        track = os.path.join(self.v_tracks.get(), t)
+        layout = self.v_layout.get()
+        layout = None if layout in ("", DEFAULT_LAYOUT) else layout
+        from .piteditor import PitEditor
+        PitEditor(self, track, layout, nice_track_name(self.v_tracks.get(), t) or t, self.log)
 
     def _open_out(self):
         if self.last:

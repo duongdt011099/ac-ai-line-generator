@@ -89,28 +89,27 @@ def _unit(v):
     return v / max(np.linalg.norm(v), 1e-9)
 
 
-def build_pit_lane(pit_tris, dummies, line_xz, line_y, closed, road_tris=None, lead=200.0,
-                   lane_from_edge=2.5, cell=0.5, wall_tris=None, wall_clear=2.5, log=print):
-    """Returns (xz, y) of the pit lane spline at ~1 m spacing, or None."""
-    if pit_tris is None or len(pit_tris) == 0:
-        log("pit lane: no pit lane surface (IS_PITLANE=1) found - pit_lane.ai not generated")
-        return None
+def pit_surface(pit_tris, boxes, cell=0.5):
+    """(grid, mask) of the connected piece of pit surface that holds the pit boxes
+    (the largest piece when there are none), or None."""
     pg = SurfaceGrid(pit_tris, cell=cell, close_iters=3, log=lambda *a: None)
     lab, nlab = ndimage.label(pg.occ, structure=np.ones((3, 3)))
     if nlab == 0:
-        log("pit lane: pit surface is empty - pit_lane.ai not generated")
         return None
-    boxes = np.array([m[3, [0, 2]] for k, m in dummies.items() if k.upper().startswith("AC_PIT_")])
     sizes = ndimage.sum(np.ones_like(lab), lab, index=np.arange(1, nlab + 1))
     score = np.asarray(sizes, float)
     if len(boxes):
-        bix, biz, inside = pg._idx(boxes)
+        bix, biz, inside = pg._idx(np.asarray(boxes))
         near = ndimage.maximum_filter(lab, size=int(6 / cell) | 1)  # boxes may sit just off the surface
         counts = np.bincount(near[biz[inside], bix[inside]], minlength=nlab + 1)[1:]
         score = counts * 1e9 + score
-    mask = lab == (int(np.argmax(score)) + 1)
+    return pg, lab == (int(np.argmax(score)) + 1)
 
-    # the two far ends of the pit surface, and a central route between them
+
+def mid_route(pg, mask):
+    """Route between the two far ends of the pit surface, keeping to its middle:
+    (xz at ~1 m spacing, smoothed; length in metres)."""
+    cell = pg.cell
     zz, xx = np.nonzero(mask)
     z0, z1, x0, x1 = zz.min(), zz.max() + 1, xx.min(), xx.max() + 1
     sub = mask[z0:z1, x0:x1]
@@ -121,15 +120,32 @@ def build_pit_lane(pit_tris, dummies, line_xz, line_y, closed, road_tris=None, l
     da = dijkstra(g_len, indices=a)
     b = int(np.argmax(np.where(np.isfinite(da), da, -1)))
     length = da[b] * cell
-    if length < 50:
-        log(f"pit lane: pit surface too short ({length:.0f} m) - pit_lane.ai not generated")
-        return None
     g_mid, _, _ = _graph(sub, 1.0 / (dt + 0.3) ** 2)
     _, pred = dijkstra(g_mid, indices=a, return_predecessors=True)
     path = _trace(pred, a, b)
     xz = np.c_[pg.x0 + (ix[path] + x0 + 0.5) * cell, pg.z0 + (iz[path] + z0 + 0.5) * cell]
+    if len(xz) < 3:
+        return xz, length
     xz = ndimage.gaussian_filter1d(resample(xz, 1.0, False)[0], 6, axis=0, mode="nearest")
-    xz = resample(xz, 1.0, False)[0]
+    return resample(xz, 1.0, False)[0], length
+
+
+def build_pit_lane(pit_tris, dummies, line_xz, line_y, closed, road_tris=None, lead=200.0,
+                   lane_from_edge=2.5, cell=0.5, wall_tris=None, wall_clear=2.5, log=print):
+    """Returns (xz, y) of the pit lane spline at ~1 m spacing, or None."""
+    if pit_tris is None or len(pit_tris) == 0:
+        log("pit lane: no pit lane surface (IS_PITLANE=1) found - pit_lane.ai not generated")
+        return None
+    boxes = np.array([m[3, [0, 2]] for k, m in dummies.items() if k.upper().startswith("AC_PIT_")])
+    found = pit_surface(pit_tris, boxes, cell)
+    if found is None:
+        log("pit lane: pit surface is empty - pit_lane.ai not generated")
+        return None
+    pg, mask = found
+    xz, length = mid_route(pg, mask)
+    if length < 50:
+        log(f"pit lane: pit surface too short ({length:.0f} m) - pit_lane.ai not generated")
+        return None
 
     # driving direction from the racing line
     tree = cKDTree(line_xz)
