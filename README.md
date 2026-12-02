@@ -1,8 +1,216 @@
-# AC AI-Line Generator
+<p align="center">
+  <img src="docs/banner.png" alt="AC AI Line Generator" width="100%">
+</p>
 
-Builds an Assetto Corsa `fast_lane.ai` automatically from the track's own 3D model. You don't need to drive a lap.
+<p align="center">
+  <a href="#quick-start-no-programming-needed"><b>Quick start</b></a> ·
+  <a href="#making-an-ai-line-step-by-step"><b>Tutorial</b></a> ·
+  <a href="#troubleshooting"><b>Troubleshooting</b></a> ·
+  <a href="#for-advanced-users"><b>Advanced</b></a>
+</p>
 
-## How it works
+<p align="center">
+  <img alt="Windows" src="https://img.shields.io/badge/Windows-10%20%7C%2011-1b212d?style=flat-square&logo=windows&logoColor=white">
+  <img alt="Python 3.9+" src="https://img.shields.io/badge/Python-3.9%2B-1b212d?style=flat-square&logo=python&logoColor=white">
+  <img alt="Assetto Corsa" src="https://img.shields.io/badge/Assetto%20Corsa-tracks-ef5a3c?style=flat-square">
+  <a href="LICENSE"><img alt="MIT License" src="https://img.shields.io/badge/License-MIT-4fd08c?style=flat-square"></a>
+</p>
+
+Makes the AI files for any **Assetto Corsa** track, built from the track's own 3D model, without driving a lap. That includes mods that came without AI or with a bad AI line. You see the result before anything is installed into the game.
+
+| | Output | File and purpose |
+|---|---|---|
+| 🏁 | **Racing line** | `ai/fast_lane.ai`: the line and target speeds the AI cars drive |
+| 🔧 | **Pit lane** | `ai/pit_lane.ai`: in and out of the pits, clear of the walls |
+| 🧱 | **Track edges** | `data/side_l.csv`, `data/side_r.csv`: keeps the AI on the road |
+| 🧠 | **AI hints** | `data/ai_hints.ini`: earlier braking for big stops, care over crests |
+
+<p align="center">
+  <img src="docs/screenshots/2-preview.png" alt="The app after generating an AI line for Portimão" width="100%">
+  <br><sub>A generated line for Portimão: blue = slow corners, red = top speed, magenta dashes = pit lane.</sub>
+</p>
+
+---
+
+## Quick start (no programming needed)
+
+You need Windows, Assetto Corsa and about 10 minutes for the first-time setup.
+
+### Step 1: Install Python (one time only)
+
+The generator is written in Python, a free program that has to be installed once.
+
+1. Go to **https://www.python.org/downloads/** and press the yellow **Download Python** button.
+2. Run the downloaded file.
+3. ⚠️ **On the first screen, tick "Add python.exe to PATH"** at the bottom, then press **Install Now**.
+4. When it says *Setup was successful*, close it.
+
+> Already have Python 3.9 or newer? Skip this step.
+
+### Step 2: Download the generator
+
+1. On this page, press the green **Code** button, then **Download ZIP**.
+2. Right-click the downloaded ZIP and choose **Extract All…**. Put the folder anywhere you like, for example `Documents\AC AI Line Generator`.
+
+### Step 3: Install the add-ons (one time only)
+
+Open the extracted folder and double-click **`Install.bat`**. A black window downloads the parts the generator needs (numpy, scipy, matplotlib, pillow). When it says **Done**, press any key to close it.
+
+> If it says *Python is not recognised*, Python was installed without "Add python.exe to PATH". Run the Python installer again, choose **Modify**, and tick that option.
+
+### Step 4: Open the app
+
+Double-click **`Start GUI.bat`**. The window opens full screen.
+
+![Main window](docs/screenshots/1-main-window.png)
+
+---
+
+## Making an AI line, step by step
+
+### 1. Pick the track
+
+* **AC tracks folder** is found automatically from Steam. If it is empty, press **Browse…** and choose `assettocorsa\content\tracks` (in Steam: right-click Assetto Corsa → *Manage* → *Browse local files*, then open `content\tracks`).
+* Choose the **Track** from the list. Its real name appears in grey underneath.
+* Choose the **Layout** (GP, national, 24h…). Tracks with one layout show *(main layout)*.
+
+### 2. Check the options (the defaults are fine)
+
+Rest the mouse on any option and a note explains what it does.
+
+![Tooltips explain every option](docs/screenshots/5-tooltip.png)
+
+The ones you may want to change:
+
+| Option | When to change it |
+|---|---|
+| **Distance from track edge** | Lower (0.9) to use more of the track and kerbs. Higher if AI cars hit walls. |
+| **Kerbs count as track** | Turn off if the AI should stay off the kerbs completely. |
+| **Drive the other way** | Only for reverse layouts. |
+| **Also make the pit lane / AI hints** | Turn off to keep the track's own pit lane or hints. |
+| **Top speed** | Set close to the top speed of the cars you race. |
+
+### 3. Press **Generate**
+
+This takes about 1 to 3 minutes (longer for very big tracks such as Le Mans or the Nordschleife). The **Log** tab shows what it is doing. Nothing in your game is changed yet.
+
+![The log while generating](docs/screenshots/3-log.png)
+
+### 4. Check the preview
+
+When it finishes, the **Preview** tab shows the new line on the track:
+
+* the coloured line is the racing line: **blue = slow**, **green/yellow = medium**, **red = fast**;
+* grey lines are the track edges the AI keeps inside;
+* the **magenta dashed** line is the pit lane;
+* the green dot and arrow show the start and the driving direction.
+
+**Scroll** to zoom in where the mouse is, **drag** to move, **double-click** or press **Fit** to see the whole track again.
+
+> **Road splits:** some tracks have extra roads (another layout, a service road). Usually the track's own map decides which way to go. If it can't, a window opens with each split circled in red. Pick **A** (orange line) or **B** (blue dashed line) for each one. Press **Show** to zoom in on a split, then press **OK**.
+
+### 5. Press **Install into AC…**
+
+A window lists every file, what it is for, and whether it is new or replaces a file the track already has.
+
+![Install window](docs/screenshots/4-install.png)
+
+* Untick any file you don't want to install.
+* Leave **Keep a backup** on. Every replaced file is kept next to the new one as `name.bak-<date>`, so you can always go back.
+* Close Assetto Corsa first, then press **Install**.
+
+### 6. Try it in the game
+
+Start a **Practice** or **Race** session with AI cars on that track. Generated files are also kept in the `ai_out` folder (**Open output folder** button).
+
+---
+
+## Troubleshooting
+
+| Problem | What to do |
+|---|---|
+| `Install.bat` says Python is not recognised | Reinstall Python with **"Add python.exe to PATH"** ticked (Step 1). |
+| The window doesn't open | Run `Install.bat` again, then try `Start GUI.bat`. To see the error message, open a command prompt in the folder and run `python -m ac_ailine.gui`. |
+| The track isn't in the list | Make sure the tracks folder is `assettocorsa\content\tracks`. Encrypted tracks (some paid mods) can't be read. |
+| AI cars brush the walls | Raise **Distance from track edge** (e.g. 1.5) and generate again. |
+| AI is too slow in some corners | Generate without **AI hints**, or open `data\ai_hints.ini` in the track and delete that section (each one has a comment saying why it's there). |
+| I want the old AI back | In the track's `ai` and `data` folders, delete the new file and remove `.bak-…` from the old file's name. |
+
+---
+
+## For advanced users
+
+### Install with pip
+
+Python 3.9+:
+
+```
+pip install -r requirements.txt
+```
+
+### Command line
+
+```
+# generate into ./ai_out (fast_lane.ai, pit_lane.ai, side_l.csv, side_r.csv, racing_line.csv, preview.png)
+python -m ac_ailine.generate "C:\Program Files (x86)\Steam\steamapps\common\assettocorsa\content\tracks\mytrack"
+
+# track with layouts
+python -m ac_ailine.generate "...\tracks\mytrack" --layout gp
+
+# write straight into the track (ai\fast_lane.ai, ai\pit_lane.ai, data\side_l.csv, data\side_r.csv; old files are backed up first)
+python -m ac_ailine.generate "...\tracks\mytrack" --layout gp --install
+
+# look inside any .ai file
+python -m ac_ailine.generate --inspect "...\mytrack\ai\fast_lane.ai"
+```
+
+After installing, start a practice session with AI on that track.
+
+Always open `preview.png` before installing. It shows the detected track edges, the racing line coloured by an estimated speed, and the start point with an arrow for the driving direction.
+
+### Useful options
+
+| option | meaning |
+|---|---|
+| `--margin 1.2` | metres from the car's centre to each edge (about half a car width). Lower it (e.g. `0.9`) to use more of the track and the kerbs. Raise it if AI cars clip walls. |
+| `--no-hints` | don't generate `ai_hints.ini` |
+| `--no-backup` | with `--install`: overwrite the track's files without keeping `.bak` copies |
+| `--no-pit` | don't generate `pit_lane.ai` |
+| `--pit-speed 70` | pit lane speed in km/h |
+| `--pit-lead 200` | metres of track before the pit entry and after the exit included in `pit_lane.ai` |
+| `--refine-passes 5` | grip-weighted passes that pull the line wide before and after corners. `0` gives the plain minimum-curvature line. |
+| `--no-kerbs` | don't treat kerbs as usable track |
+| `--kerb-width 0.5` | how far onto a kerb the track counts (m; *How far onto kerbs* in the window). Raise it (e.g. 1.0-1.5) to let the line use more kerb on tracks with flat kerbs; `0` keeps the wheels off the kerbs. |
+| `--reverse` | drive the other way (reverse layouts) |
+| `--start x,y,z --dir dx,dz` | manual start position and direction when the track has no `AC_START_0` |
+| `--seed-ai file.ai` | take the start point and direction from any existing line, even a bad one |
+| `--choices BAA` | answers for the road-split questions, in order (A = orange/auto, B = blue/other branch) |
+| `--all-surfaces` | race on every surface marked valid in `surfaces.ini` |
+| `--no-junctions` | don't look for road splits |
+| `--follow file.ai` | use an existing line, even a rough one (or one from another layout), as the path instead of auto-walking. Use it where the road splits into two branches, so the line takes the right one. |
+| `--mesh-regex "^1ASPH"` | add extra drivable mesh names if the track uses non-standard naming |
+| `--cell 0.3` | grid resolution. Use 0.5 for very large tracks to save RAM. |
+| `--mu/--accel/--brake/--vmax` | grip and car limits for the target speeds written into the line (and shown in the preview/CSV) |
+
+### Limitations
+
+* Encrypted or protected `.kn5` files (some paid mods) can't be read.
+* Point-to-point tracks (hillclimbs) work: the walk stops where the road ends.
+* The pit lane needs a pit lane surface (`IS_PITLANE=1`). If the pit entry or exit can't be reached over drivable surface, that end is joined to the racing line with a smooth curve instead. Check the dashed line in the preview.
+* The line is minimum-curvature, which is a very good approximation of the fastest line. It is not a full lap-time optimisation with car physics, so it doesn't model late braking points per car.
+* Road splits are found as islands enclosed by drivable road. A split whose branches only touch at a single point, with no enclosed island, isn't detected. Check the preview, and if needed use `--follow`.
+* Junction handling is heuristic. Where a pit lane or run-off merges into the track over a very long distance, check the preview and raise `--margin` or use `--no-kerbs` if needed.
+
+### Tests
+
+`python tests/make_synthetic_track.py synthetic` builds two test tracks:
+
+* a GP-style circuit with a hairpin, esses, chicane, kerbs, grass and a pit lane
+* a figure-eight with a bridge
+
+Running the generator on both checks the full pipeline.
+
+### How it works (technical)
 
 1. **Reads the track model.** It parses every `.kn5` in the track folder (or the files listed in `models_<layout>.ini`) and keeps only the physics meshes whose surface is drivable. Those are the meshes named `1ROAD…`, `1KERB…`, and any other key marked `IS_VALID_TRACK=1` in `data/surfaces.ini`. Grass, sand, walls and scenery are ignored.
    A mesh counts as the longest surface key it matches, so `01ASPHB` (run-off) is not confused with `01ASPH`. Surfaces flagged `IS_PITLANE=1` are excluded.
@@ -33,89 +241,6 @@ Builds an Assetto Corsa `fast_lane.ai` automatically from the track's own 3D mod
    * `DANGER` (0.4-0.8, one side) where a wall (surface key containing `WALL`) is within 1.5 m of the outside of a fast corner, on the way out (off the brakes), where running wide hits it. Walls along straights and in braking zones are not flagged: on circuits lined with barriers (Le Mans, street tracks) that would make the AI cautious, and slow, into every corner.
    Each section has a comment saying why it is there, so the values are easy to tune by hand.
 
-## Install
+## Copyright and license
 
-Python 3.9+ with `numpy`, `scipy` and `matplotlib`:
-
-```
-pip install numpy scipy matplotlib pillow
-```
-
-## Use (window)
-
-Double-click **`Start GUI.bat`** (or `AC AI Line Generator.pyw`).
-
-1. **Track**: the AC tracks folder is found from Steam automatically; otherwise press *Browse…*. Pick the track and layout from the lists.
-2. **Options**: distance from the track edge, kerbs, reverse direction. The defaults are fine for most tracks.
-3. Press **Generate**. Progress is shown on the *Log* tab; when it finishes the *Preview* tab shows the line. The preview fills the tab and is zoomable: scroll the mouse wheel to zoom in where the cursor is, drag to move around, and double-click or press **Fit** to see the whole track again. While you move it shows a quick picture; a moment after you stop, the visible area is redrawn at full detail. If the road splits somewhere, a window shows the whole track with every split circled in red and asks A or B for each. The list of splits scrolls sideways (scrollbar or mouse wheel) when there are many; press a split's **Show** button (or its name) to zoom the map to it, and **Whole track** to see everything again. The map zooms and drags like the Preview tab.
-4. If the preview looks right (the pit lane is the dashed magenta line), press **Install into AC…**. A window lists the files (`ai\fast_lane.ai`, `ai\pit_lane.ai`, `data\side_l.csv`, `data\side_r.csv`, `data\ai_hints.ini`), what each one is, and whether it is new or replaces a current file (with that file's date). Untick any file you don't want to install. **Keep a backup** (on by default) leaves each replaced file next to the new one as `<name>.bak-<date>`. Press **Install** (or **Cancel**); afterwards the window lists what was installed and where the backups are.
-
-Rest the mouse on any option in the window to see what it does. The window uses a dark theme (dark title bar on Windows 10/11), and the preview and road-split maps are drawn dark to match.
-
-Output goes to `ai_out\<track>_<layout>\`. Your choices are remembered for next time.
-
-## Use (command line)
-
-```
-# generate into ./ai_out (fast_lane.ai, pit_lane.ai, side_l.csv, side_r.csv, racing_line.csv, preview.png)
-python -m ac_ailine.generate "C:\Program Files (x86)\Steam\steamapps\common\assettocorsa\content\tracks\mytrack"
-
-# track with layouts
-python -m ac_ailine.generate "...\tracks\mytrack" --layout gp
-
-# write straight into the track (ai\fast_lane.ai, ai\pit_lane.ai, data\side_l.csv, data\side_r.csv; old files are backed up first)
-python -m ac_ailine.generate "...\tracks\mytrack" --layout gp --install
-
-# look inside any .ai file
-python -m ac_ailine.generate --inspect "...\mytrack\ai\fast_lane.ai"
-```
-
-After installing, start a practice session with AI on that track.
-
-Always open `preview.png` before installing. It shows the detected track edges, the racing line coloured by an estimated speed, and the start point with an arrow for the driving direction.
-
-## Useful options
-
-| option | meaning |
-|---|---|
-| `--margin 1.2` | metres from the car's centre to each edge (about half a car width). Lower it (e.g. `0.9`) to use more of the track and the kerbs. Raise it if AI cars clip walls. |
-| `--no-hints` | don't generate `ai_hints.ini` |
-| `--no-backup` | with `--install`: overwrite the track's files without keeping `.bak` copies |
-| `--no-pit` | don't generate `pit_lane.ai` |
-| `--pit-speed 70` | pit lane speed in km/h |
-| `--pit-lead 200` | metres of track before the pit entry and after the exit included in `pit_lane.ai` |
-| `--refine-passes 5` | grip-weighted passes that pull the line wide before and after corners. `0` gives the plain minimum-curvature line. |
-| `--no-kerbs` | don't treat kerbs as usable track |
-| `--kerb-width 0.5` | how far onto a kerb the track counts (m; *How far onto kerbs* in the window). Raise it (e.g. 1.0-1.5) to let the line use more kerb on tracks with flat kerbs; `0` keeps the wheels off the kerbs. |
-| `--reverse` | drive the other way (reverse layouts) |
-| `--start x,y,z --dir dx,dz` | manual start position and direction when the track has no `AC_START_0` |
-| `--seed-ai file.ai` | take the start point and direction from any existing line, even a bad one |
-| `--choices BAA` | answers for the road-split questions, in order (A = orange/auto, B = blue/other branch) |
-| `--all-surfaces` | race on every surface marked valid in `surfaces.ini` |
-| `--no-junctions` | don't look for road splits |
-| `--follow file.ai` | use an existing line, even a rough one (or one from another layout), as the path instead of auto-walking. Use it where the road splits into two branches, so the line takes the right one. |
-| `--mesh-regex "^1ASPH"` | add extra drivable mesh names if the track uses non-standard naming |
-| `--cell 0.3` | grid resolution. Use 0.5 for very large tracks to save RAM. |
-| `--mu/--accel/--brake/--vmax` | grip and car limits for the target speeds written into the line (and shown in the preview/CSV) |
-
-## Limitations
-
-* Encrypted or protected `.kn5` files (some paid mods) can't be read.
-* Point-to-point tracks (hillclimbs) work: the walk stops where the road ends.
-* The pit lane needs a pit lane surface (`IS_PITLANE=1`). If the pit entry or exit can't be reached over drivable surface, that end is joined to the racing line with a smooth curve instead. Check the dashed line in the preview.
-* The line is minimum-curvature, which is a very good approximation of the fastest line. It is not a full lap-time optimisation with car physics, so it doesn't model late braking points per car.
-* Road splits are found as islands enclosed by drivable road. A split whose branches only touch at a single point, with no enclosed island, isn't detected. Check the preview, and if needed use `--follow`.
-* Junction handling is heuristic. Where a pit lane or run-off merges into the track over a very long distance, check the preview and raise `--margin` or use `--no-kerbs` if needed.
-
-## Tests
-
-`python tests/make_synthetic_track.py synthetic` builds two test tracks:
-
-* a GP-style circuit with a hairpin, esses, chicane, kerbs, grass and a pit lane
-* a figure-eight with a bridge
-
-Running the generator on both checks the full pipeline.
-
-## Copyright
-
-© 2026 [duongdt011099](https://github.com/duongdt011099). The window shows this at the bottom left, with a link to the GitHub page.
+© 2026 [duongdt011099](https://github.com/duongdt011099). Released under the [MIT License](LICENSE).

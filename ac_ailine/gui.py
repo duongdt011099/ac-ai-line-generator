@@ -211,7 +211,11 @@ class App(tk.Tk):
         self.update_idletasks()             # tall enough for the whole left column (screen permitting)
         need = min(self.winfo_reqheight() + 10, self.winfo_screenheight() - 80)
         if need > 760:
-            self.geometry(f"1180x{need}")
+            self.geometry(f"1180x{need}")   # size to restore to when un-maximised
+        try:                                 # open maximised (fills the screen, title bar and taskbar kept)
+            self.state("zoomed")
+        except tk.TclError:
+            self.attributes("-zoomed", True)  # Linux
         self._refresh_tracks(keep=True)
         self.after(100, self._pump)
         self.protocol("WM_DELETE_WINDOW", self._close)
