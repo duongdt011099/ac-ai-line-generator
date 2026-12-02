@@ -26,7 +26,7 @@ user's game is at `D:\steam\steamapps\common\assettocorsa\content\tracks`.
 | `theme.py` | dark ttk theme (palette constants, `apply`, `dark_titlebar`, `style_text`) |
 | `viewer.py` | `MapViewer`: fast zoom/pan (pre-rendered image cropped while moving, sharp render after) |
 | `kn5.py`, `track.py` | read models, rasterise drivable surface into `SurfaceGrid` |
-| `trackmap.py` | follow the track's `map.png`/`map.ini` (`map_route`, `map_overlay`, `loop_through_mask`) |
+| `trackmap.py` | follow the track's `map.png`/`map.ini` (`map_route`, `bridge_off_road` for stale maps, `map_overlay`, `loop_through_mask`) |
 | `centerline.py` | road-tracing walk when no usable map |
 | `junctions.py` | road-split detection, map-based decisions, junction drawings |
 | `racing_line.py` | min-curvature + grip-weighted optimisation, speed profile |

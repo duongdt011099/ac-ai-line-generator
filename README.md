@@ -27,7 +27,7 @@ Makes the AI files for any **Assetto Corsa** track, built from the track's own 3
 
 <p align="center">
   <img src="docs/screenshots/2-preview.png" alt="The app after generating an AI line for Portimão" width="100%">
-  <br><sub>A generated line for Portimão: blue = slow corners, red = top speed, magenta dashes = pit lane.</sub>
+  <br><sub>A generated line for Portimão: red = racing line, magenta dashes = pit lane, green dot = start.</sub>
 </p>
 
 ---
@@ -100,7 +100,7 @@ This takes about 1 to 3 minutes (longer for very big tracks such as Le Mans or t
 
 When it finishes, the **Preview** tab shows the new line on the track:
 
-* the coloured line is the racing line: **blue = slow**, **green/yellow = medium**, **red = fast**;
+* the **red** line is the racing line the AI cars drive (the caption above the map shows its slowest and fastest target speed);
 * grey lines are the track edges the AI keeps inside;
 * the **magenta dashed** line is the pit lane;
 * the green dot and arrow show the start and the driving direction.
@@ -166,7 +166,7 @@ python -m ac_ailine.generate --inspect "...\mytrack\ai\fast_lane.ai"
 
 After installing, start a practice session with AI on that track.
 
-Always open `preview.png` before installing. It shows the detected track edges, the racing line coloured by an estimated speed, and the start point with an arrow for the driving direction.
+Always open `preview.png` before installing. It shows the detected track edges, the racing line in red, the pit lane, and the start point with an arrow for the driving direction.
 
 ### Useful options
 
@@ -215,7 +215,7 @@ Running the generator on both checks the full pipeline.
 1. **Reads the track model.** It parses every `.kn5` in the track folder (or the files listed in `models_<layout>.ini`) and keeps only the physics meshes whose surface is drivable. Those are the meshes named `1ROAD…`, `1KERB…`, and any other key marked `IS_VALID_TRACK=1` in `data/surfaces.ini`. Grass, sand, walls and scenery are ignored.
    A mesh counts as the longest surface key it matches, so `01ASPHB` (run-off) is not confused with `01ASPH`. Surfaces flagged `IS_PITLANE=1` are excluded.
 2. **Maps the drivable surface.** The road triangles are rasterised to a 0.3 m grid. Each cell stores the lowest and highest road height, so bridges and crossovers are treated as separate layers.
-3. **Finds the route from the track's own map.** AC draws `map.png` from the track's original AI line, so it shows which way the lap goes. The tool traces it from the start grid (`data/map.ini` converts pixels to world positions; without it, the picture is lined up with the road automatically). The route must close into a lap and run on the road, otherwise it is not used. With a map, there are no road-split questions: no service roads, old banking or alternative layouts.
+3. **Finds the route from the track's own map.** AC draws `map.png` from the track's original AI line, so it shows which way the lap goes. The tool traces it from the start grid (`data/map.ini` converts pixels to world positions; without it, the picture is lined up with the road automatically). The route must close into a lap and run on the road, otherwise it is not used. Some maps are older than the 3D model: a corner was rebuilt, but `map.png` still shows the old shape (`fn_barcelona`'s 2026 layouts still show the old, wider turn 10). Where the map's line leaves the road for more than 10 m, the tool follows the real road between the on-road points either side, and says so in the log. With a map, there are no road-split questions: no service roads, old banking or alternative layouts.
    The map's line also decides which part of a wide paved area is the track. Some tracks (Le Mans, for example) use the same asphalt for the circuit and for big run-off areas, other layouts' roads or service roads next to it. Where the paved area is much wider than the road nearby, only a band of the usual width around the map's line counts as track.
    **Racing surface:** many tracks mark aprons, run-off, gravel or service roads as valid in `surfaces.ini`. The racing line only uses the surfaces the route actually runs on, plus kerbs (`--all-surfaces` turns this off). A kerb marks the edge of the track: the track ends `--kerb-width` metres (default 0.5) onto the first kerb, even where the same asphalt continues behind it as run-off (common at chicanes, e.g. Le Mans). With the default `--margin` the AI's wheels just touch the kerbs instead of riding over them. Raised objects at the track edge (a surface that steps up more than 7 cm, such as a sausage kerb) are cut out of the track, with 0.4 m clearance around them. Narrow gaps such as drains or grilles across the track are filled in.
    **Without a usable map**, it traces the road surface instead: It starts at `AC_START_0`, using the grid slots to work out the driving direction. From there it walks forward, casting rays left and right to find both track edges, and stops when the loop closes. Widths that suddenly jump, for example at a pit entry, exit or run-off, are clamped. This keeps the pit lane from being treated as racing surface.

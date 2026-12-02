@@ -17,7 +17,7 @@ from scipy.spatial import cKDTree
 
 from .aifile import write_ai, read_ai, describe, compute_extras, pit_extras, write_side_csv
 from .pit import build_pit_lane
-from .trackmap import map_overlay, map_route
+from .trackmap import bridge_off_road, far_from_surface, map_overlay, map_route
 from .hints import make_hints, write_hints
 from .centerline import walk, refine, left_normals, Centerline
 from .junctions import (find_junctions, build_alternative, plot_junctions, apply_choices, draw_junction_map,
@@ -316,6 +316,8 @@ def build(args, log=print, ask=None):
         if route is not None and not route[1] and is_circuit(geo.dummies):
             log("map: the traced route does not close into a lap - falling back to tracing the road")
             route = None
+        # route points nowhere near any drivable surface (a stale map.png), checked on the full surface
+        far = far_from_surface(grid, route[0]) if route is not None else None
         if not args.all_surfaces:
             starts = np.array([m[3, [0, 2]] for k, m in geo.dummies.items() if k.upper().startswith("AC_START_")])
             main = racing_surface(geo, route[0] if route is not None else (starts if len(starts) else sxz[None]),
@@ -323,8 +325,9 @@ def build(args, log=print, ask=None):
             del grid
             grid = racing_grid(geo, main, args.cell, kerb_width=args.kerb_width, log=log)
         if route is not None:
-            # the track's own map decides the route: no road-split questions needed
-            xz = route[0]
+            # the track's own map decides the route: no road-split questions needed;
+            # where the picture is off the road (older than the model), the road is followed
+            xz, _ = bridge_off_road(route[0], route[1], grid, far, log=log)
             y = np.empty(len(xz))
             h = sy
             for i in range(len(xz)):          # follow the road's height layer from the start
@@ -571,23 +574,16 @@ class ZoomImage:
             self._busy = False
 
 
-def _speed_runs(pts, sp, bins=48):
-    """Polylines of consecutive segments in the same speed band, with each band's speed:
-    a few hundred paths instead of one per metre, which keeps redraws fast."""
-    lo, hi = float(sp.min()), float(sp.max())
-    v = 0.5 * (sp[:-1] + sp[1:])
-    b = np.clip(((v - lo) / max(hi - lo, 1e-9) * bins).astype(int), 0, bins - 1)
-    starts = np.r_[0, np.nonzero(np.diff(b))[0] + 1]
-    ends = np.r_[starts[1:], len(b)]
-    runs = [pts[i:j + 1] for i, j in zip(starts, ends)]
-    return runs, lo + (b[starts] + 0.5) * (hi - lo) / bins, lo, hi
+# the racing line is drawn in one solid colour that stands out on the dark map and the light preview.png
+# (the app's accent red; magenta dashes = pit lane, green = start)
+LINE_COLOR = "#ff4b2b"
 
 
 def preview_caption(rl, pit_xz=None):
     lap = rl.lap_time
     v = rl.speed * 3.6
     txt = (f"Generated AI line: {rl.s[-1]:,.0f} m, est. lap {int(lap // 60)}:{lap % 60:06.3f}.   "
-           f"Colour = target speed, blue {v.min():.0f} km/h to red {v.max():.0f} km/h.   "
+           f"Red line = racing line ({v.min():.0f} to {v.max():.0f} km/h).   "
            f"Grey lines = track edges.   Green dot + arrow = start and direction.")
     if pit_xz is not None:
         txt += "   Magenta dashed = pit lane."
@@ -595,11 +591,10 @@ def preview_caption(rl, pit_xz=None):
 
 
 def draw_preview(fig, occ, ext, cxz, wl, wr, closed, rl, pit_xz=None, zoom_px=None):
-    """Draw the track edges, the racing line (coloured by speed), the pit lane and the start on fig.
+    """Draw the track edges, the racing line (one solid colour), the pit lane and the start on fig.
     zoom_px: interactive figure - the plot fills the whole figure with no axis text (the caption
     goes in the window instead; see preview_caption) and the surface image is re-cut for the view
     at ~zoom_px pixels. Both keep zooming and panning fast."""
-    from matplotlib.collections import LineCollection
     ax = fig.add_subplot(111)
     style = dict(cmap="Greys", alpha=0.35, interpolation="nearest")
     edge = "#444"
@@ -616,12 +611,7 @@ def draw_preview(fig, occ, ext, cxz, wl, wr, closed, rl, pit_xz=None, zoom_px=No
             e = np.vstack([e, e[:1]])
         ax.plot(e[:, 0], e[:, 1], color=edge, lw=0.6)
     pts = np.vstack([rl.xz, rl.xz[:1]]) if closed else rl.xz
-    sp = np.r_[rl.speed, rl.speed[:1]] if closed else rl.speed
-    runs, vals, lo, hi = _speed_runs(pts, sp * 3.6)
-    lc = LineCollection(runs, cmap="turbo", linewidths=1.8)
-    lc.set_array(vals)
-    lc.set_clim(lo, hi)
-    ax.add_collection(lc)
+    ax.plot(pts[:, 0], pts[:, 1], color=LINE_COLOR, lw=2.0, solid_capstyle="round", label="racing line")
     if pit_xz is not None:
         ax.plot(*pit_xz.T, "--", color="magenta", lw=1.4, label="pit lane")
     ax.plot(*rl.xz[0], "o", color="lime", ms=8, label="point 0 / start")
@@ -634,7 +624,6 @@ def draw_preview(fig, occ, ext, cxz, wl, wr, closed, rl, pit_xz=None, zoom_px=No
         ax.set_yticks([])
         ax.invert_yaxis()
         return ax
-    fig.colorbar(lc, ax=ax, shrink=0.6, label="target speed (km/h)")
     ax.set_aspect("equal")
     ax.invert_yaxis()  # AC is y-up, so seen from above +Z points down the screen
     ax.set_xlabel("X (m)")

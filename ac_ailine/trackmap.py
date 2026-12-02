@@ -151,6 +151,132 @@ def map_route(track, layout, grid, start_xz, start_dir, log=print):
     return xz, closed
 
 
+def far_from_surface(grid, xz, far=3.0):
+    """True for route points more than `far` m from any drivable surface (sand, grass, nothing)."""
+    ix, iz, inside = grid._idx(np.asarray(xz, float))
+    near = ndimage.binary_dilation(grid.occ, iterations=int(np.ceil(far / grid.cell)))
+    return ~(near[iz, ix] & inside)
+
+
+def bridge_off_road(xz, closed, grid, is_far, min_len=10.0, log=print):
+    """Where the map's route leaves the racing surface (`grid`) for more than `min_len` m and
+    part of that stretch is nowhere near any drivable surface (`is_far`, from
+    far_from_surface on the full surface), the picture is older than the model (e.g. a corner
+    that was rebuilt): follow the real road there instead, along the cheapest path through the
+    middle of the road between the on-road points either side. A map line that only cuts
+    across an apron at an apex is left as it is. The rest of the route stays as drawn."""
+    from scipy import sparse
+    from scipy.sparse.csgraph import dijkstra
+    xz = np.asarray(xz, float)
+    n = len(xz)
+    ix, iz, inside = grid._idx(xz)
+    off = ~(grid.occ[iz, ix] & inside)
+    if not off.any():
+        return xz, 0
+    seg = np.linalg.norm(np.diff(xz, axis=0), axis=1)
+    step = float(np.median(seg)) or 1.0
+    # merge off-road bits that are close together, then keep the long ones
+    gap = max(1, int(round(8.0 / step)))
+    off = ndimage.binary_closing(off, np.ones(2 * gap + 1, bool)) | off
+    if closed and off.all():
+        return xz, 0
+    lab, nlab = ndimage.label(off)
+    if closed and nlab > 1 and off[0] and off[-1]:
+        lab[lab == lab[-1]] = lab[0]                      # one run across the start of the loop
+    runs = []
+    for k in np.unique(lab[lab > 0]):
+        idx = np.nonzero(lab == k)[0]
+        if closed and idx[0] == 0 and idx[-1] == n - 1 and len(idx) < n:
+            cut = int(np.nonzero(np.diff(idx) > 1)[0][0]) + 1
+            idx = np.r_[idx[cut:], idx[:cut]]               # in route order across the wrap
+        if len(idx) * step >= min_len and is_far[idx].any():
+            runs.append(idx)
+    if not runs:
+        return xz, 0
+    out_parts, replaced, keep = [], 0, np.ones(n, bool)
+    patches = {}
+    for idx in runs:
+        pad = max(2, int(round(6.0 / step)))
+        a, b = idx[0] - pad, idx[-1] + pad
+        if not closed and (a < 0 or b >= n):
+            continue
+        pa, pb = xz[a % n], xz[b % n]
+        # search window around the off-road stretch
+        pts = xz[np.arange(a, b + 1) % n]
+        lo = pts.min(0) - 80.0
+        hi = pts.max(0) + 80.0
+        c0 = np.clip(((lo - [grid.x0, grid.z0]) / grid.cell).astype(int), 0, [grid.nx - 1, grid.nz - 1])
+        c1 = np.clip(((hi - [grid.x0, grid.z0]) / grid.cell).astype(int) + 1, 1, [grid.nx, grid.nz])
+        free = grid.occ[c0[1]:c1[1], c0[0]:c1[0]]
+        if free.sum() < 10:
+            continue
+        edt = ndimage.distance_transform_edt(free) * grid.cell
+        cost = 1.0 + 3.0 / (edt + 0.3)
+        nz, nx = free.shape
+        nid = -np.ones(free.shape, np.int64)
+        nid[free] = np.arange(int(free.sum()))
+        rows, cols, w = [], [], []
+        for dz, dx in ((0, 1), (1, 0), (1, 1), (1, -1)):
+            A = nid[0:nz - dz, max(0, -dx):nx - max(0, dx)]
+            B = nid[dz:nz, max(0, dx):nx - max(0, -dx)]
+            CA = cost[0:nz - dz, max(0, -dx):nx - max(0, dx)]
+            CB = cost[dz:nz, max(0, dx):nx - max(0, -dx)]
+            sel = (A >= 0) & (B >= 0)
+            rows.append(A[sel])
+            cols.append(B[sel])
+            w.append(0.5 * (CA[sel] + CB[sel]) * np.hypot(dz, dx))
+        m = int(free.sum())
+        G = sparse.csr_matrix((np.concatenate(w), (np.concatenate(rows), np.concatenate(cols))), shape=(m, m))
+        cells = np.argwhere(free)
+        wxz = np.c_[grid.x0 + (cells[:, 1] + c0[0] + 0.5) * grid.cell, grid.z0 + (cells[:, 0] + c0[1] + 0.5) * grid.cell]
+        ka = int(np.argmin(np.linalg.norm(wxz - pa, axis=1)))
+        kb = int(np.argmin(np.linalg.norm(wxz - pb, axis=1)))
+        if np.linalg.norm(wxz[ka] - pa) > 3 or np.linalg.norm(wxz[kb] - pb) > 3:
+            continue
+        dist, pred = dijkstra(G, directed=False, indices=ka, return_predecessors=True)
+        if not np.isfinite(dist[kb]):
+            continue
+        path, cur = [], kb
+        while cur != ka and cur >= 0:
+            path.append(wxz[cur])
+            cur = pred[cur]
+        path.append(wxz[ka])
+        path = np.array(path[::-1])
+        # grid steps -> smooth curve: resample at 0.5 m, smooth over ~4 m, keep both ends
+        s0 = np.r_[0, np.cumsum(np.linalg.norm(np.diff(path, axis=0), axis=1))]
+        t0 = np.linspace(0, s0[-1], max(2, int(s0[-1] / 0.5) + 1))
+        path = np.c_[np.interp(t0, s0, path[:, 0]), np.interp(t0, s0, path[:, 1])]
+        if len(path) > 20:
+            sm = ndimage.gaussian_filter1d(path, 8, axis=0, mode="nearest")
+            wgt = np.minimum(1.0, np.minimum(t0, t0[-1] - t0) / 6.0)[:, None]   # blend into the ends
+            path = path * (1 - wgt) + sm * wgt
+        plen = np.linalg.norm(np.diff(path, axis=0), axis=1).sum()
+        mlen = np.linalg.norm(np.diff(pts, axis=0), axis=1).sum()
+        if plen > 3 * mlen + 50:                           # no sensible way round on the road
+            continue
+        # resample at the route's spacing, without the two end points (they stay in the route)
+        s = np.r_[0, np.cumsum(np.linalg.norm(np.diff(path, axis=0), axis=1))]
+        t = np.arange(step, s[-1] - step * 0.5, step)
+        patches[a % n] = (b % n, np.c_[np.interp(t, s, path[:, 0]), np.interp(t, s, path[:, 1])])
+        keep[np.arange(a + 1, b) % n] = False
+        replaced += 1
+        log(f"map: {mlen:,.0f} m of the map's route near (x={pts[len(pts) // 2, 0]:.0f}, "
+            f"z={pts[len(pts) // 2, 1]:.0f}) is off the road (the picture differs from the model there) - "
+            f"following the road instead ({plen:,.0f} m)")
+    if not replaced:
+        return xz, 0
+    # rebuild the route: kept points, with each patch inserted after its start point
+    start = 0
+    if closed and not keep[0]:
+        start = int(np.nonzero(keep)[0][0])
+    for i in np.r_[np.arange(start, n), np.arange(0, start)] if closed else np.arange(n):
+        if keep[i]:
+            out_parts.append(xz[i:i + 1])
+            if i in patches:
+                out_parts.append(patches[i][1])
+    return np.vstack(out_parts), replaced
+
+
 def loop_through_mask(mask, mg, start_xz, start_dir, spacing=1.0):
     """The lap drawn on the map as one closed path along the middle of the band, starting at
     start_xz and leaving in start_dir; None when there is none or it takes a short cut.
