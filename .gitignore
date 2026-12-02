@@ -1,0 +1,16 @@
+# generated output
+ai_out/
+ai_out_new/
+*.bak-*
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# editors / OS
+.vscode/
+.idea/
+Thumbs.db
+desktop.ini
