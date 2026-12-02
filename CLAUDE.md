@@ -41,9 +41,10 @@ user's game is at `D:\steam\steamapps\common\assettocorsa\content\tracks`.
 - UI colours come from `theme.py` constants (`T.FG`, `T.MUTED`, `T.ACCENT`, …). Don't hard-code hex colours in
   `gui.py`. The zoomable maps are dark (`MAP_BG`); the saved `preview.png`/`junctions.png` stay light.
 - Every option in the window has a tooltip in `TIPS`. Add one for any new option.
+- Speeds account for crests (`vertical_curvature`), and the line keeps `--wall-clearance` from walls at the edge (`wall_distances` in `hints.py`).
 - `ai_hints.ini` entries should be rare and mild: too many hints make the AI slow (tested on Le Mans).
 - Keep README.md in sync: the beginner tutorial at the top, technical details under "For advanced users".
-  Screenshots live in `docs/screenshots/` (window at 1600x930, title bar included, no temp paths in the log);
+  Screenshots live in `docs/screenshots/` (window at 1600x985, default options, title bar included, no temp paths in the log);
   rerun `make_banner.py` after retaking `2-preview.png`.
 - Copyright: © 2026 duongdt011099 (MIT, see `LICENSE`).
 

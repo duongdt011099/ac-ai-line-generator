@@ -18,11 +18,11 @@ from scipy.spatial import cKDTree
 from .aifile import write_ai, read_ai, describe, compute_extras, pit_extras, write_side_csv
 from .pit import build_pit_lane
 from .trackmap import bridge_off_road, far_from_surface, map_overlay, map_route
-from .hints import make_hints, write_hints
+from .hints import make_hints, wall_distances, write_hints
 from .centerline import walk, refine, left_normals, Centerline
 from .junctions import (find_junctions, build_alternative, plot_junctions, apply_choices, draw_junction_map,
                         locate, suggest_from_map)
-from .racing_line import optimise, spline_line, speed_profile, RacingLine, _curvature
+from .racing_line import optimise, spline_line, speed_profile, vertical_curvature, RacingLine, _curvature
 from .track import load_track, SurfaceGrid
 
 
@@ -353,10 +353,14 @@ def build(args, log=print, ask=None):
     log(f"centreline: {len(cl.xz)} pts, width median {np.median(cl.w_left + cl.w_right):.1f} m "
         f"(min {np.min(cl.w_left + cl.w_right):.1f}, max {np.max(cl.w_left + cl.w_right):.1f})")
 
+    # keep the car clear of walls standing at the track edge (margin alone is measured to the
+    # middle of the car: fine next to a kerb, too close next to a barrier)
+    wall_l, wall_r = wall_distances(cl, geo.wall_triangles) if args.wall_clearance > 0 else (None, None)
     line, cy, alpha, cxz, wl, wr = optimise(cl, margin=args.margin, spacing=args.opt_spacing,
                                            iterations=args.iterations, refine_passes=args.refine_passes,
                                            mu=args.mu, a_acc=args.accel, a_brake=args.brake,
-                                           v_max=args.vmax / 3.6, log=log)
+                                           v_max=args.vmax / 3.6, wall_left=wall_l, wall_right=wall_r,
+                                           wall_clear=args.wall_clearance, log=log)
     p, s, k = spline_line(line, cl.closed, spacing=args.spacing)
 
     # rotate so point 0 sits on the start/finish line
@@ -374,8 +378,10 @@ def build(args, log=print, ask=None):
     off = np.einsum("ij,ij->i", p - cxz[j], cn[j])
     side_l, side_r = wl[j] - off, wr[j] + off
 
+    # crests and compressions change the grip (the car goes light over the top of Raidillon)
+    kv = vertical_curvature(s, y, cl.closed)
     v, gas, brake, lap = speed_profile(s, k, cl.closed, mu=args.mu, a_acc=args.accel,
-                                       a_brake=args.brake, v_max=args.vmax / 3.6)
+                                       a_brake=args.brake, v_max=args.vmax / 3.6, kv=kv)
     rl = RacingLine(p, y, s, k, side_l, side_r, v, gas, brake, lap, cl.closed)
     log(f"racing line: {s[-1]:,.0f} m, {len(p)} pts, est. lap {int(lap // 60)}:{lap % 60:06.3f} "
         f"(vmax {v.max() * 3.6:.0f} km/h, vmin {v.min() * 3.6:.0f} km/h)  [{time.time() - t0:.1f}s]")
@@ -683,6 +689,9 @@ def make_parser():
                    help="metres of track before the pit entry / after the exit included in pit_lane.ai")
     g = ap.add_argument_group("racing line")
     g.add_argument("--margin", type=float, default=1.2, help="distance kept from track edge, m (default 1.2 ≈ half a car)")
+    g.add_argument("--wall-clearance", type=float, default=2.5,
+                   help="where a wall is at the track edge, keep the middle of the car this far from it, m "
+                        "(default 2.5: ~1.5 m beside the car; 0 = off)")
     g.add_argument("--refine-passes", type=int, default=5,
                    help="grip-weighted passes that pull the line out to the full width before/after "
                         "corners (0 = plain minimum-curvature line)")

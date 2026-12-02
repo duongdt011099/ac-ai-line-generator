@@ -84,7 +84,8 @@ The ones you may want to change:
 
 | Option | When to change it |
 |---|---|
-| **Distance from track edge** | Lower (0.9) to use more of the track and kerbs. Higher if AI cars hit walls. |
+| **Distance from track edge** | Lower (0.9) to use more of the track and kerbs. Higher if AI cars run wide onto grass. |
+| **Distance from walls** (Advanced) | Where a wall is right at the track edge, the AI car's centre keeps at least this far from it (default 2.5 m). Raise it (e.g. 3.5) if AI cars still brush walls. |
 | **Kerbs count as track** | Turn off if the AI should stay off the kerbs completely. |
 | **Drive the other way** | Only for reverse layouts. |
 | **Also make the pit lane / AI hints** | Turn off to keep the track's own pit lane or hints. |
@@ -132,7 +133,7 @@ Start a **Practice** or **Race** session with AI cars on that track. Generated f
 | `Install.bat` says Python is not recognised | Reinstall Python with **"Add python.exe to PATH"** ticked (Step 1). |
 | The window doesn't open | Run `Install.bat` again, then try `Start GUI.bat`. To see the error message, open a command prompt in the folder and run `python -m ac_ailine.gui`. |
 | The track isn't in the list | Make sure the tracks folder is `assettocorsa\content\tracks`. Encrypted tracks (some paid mods) can't be read. |
-| AI cars brush the walls | Raise **Distance from track edge** (e.g. 1.5) and generate again. |
+| AI cars brush the walls | Raise **Distance from walls** (Advanced, e.g. 3.5) and generate again. |
 | AI is too slow in some corners | Generate without **AI hints**, or open `data\ai_hints.ini` in the track and delete that section (each one has a comment saying why it's there). |
 | I want the old AI back | In the track's `ai` and `data` folders, delete the new file and remove `.bak-…` from the old file's name. |
 
@@ -180,6 +181,7 @@ Always open `preview.png` before installing. It shows the detected track edges, 
 | `--pit-lead 200` | metres of track before the pit entry and after the exit included in `pit_lane.ai` |
 | `--refine-passes 5` | grip-weighted passes that pull the line wide before and after corners. `0` gives the plain minimum-curvature line. |
 | `--no-kerbs` | don't treat kerbs as usable track |
+| `--wall-clearance 2.5` | where a wall stands at the track edge, metres from the car's centre to the wall (*Distance from walls* in the window). `0` turns it off. |
 | `--kerb-width 0.5` | how far onto a kerb the track counts (m; *How far onto kerbs* in the window). Raise it (e.g. 1.0-1.5) to let the line use more kerb on tracks with flat kerbs; `0` keeps the wheels off the kerbs. |
 | `--reverse` | drive the other way (reverse layouts) |
 | `--start x,y,z --dir dx,dz` | manual start position and direction when the track has no `AC_START_0` |
@@ -221,10 +223,10 @@ Running the generator on both checks the full pipeline.
    **Without a usable map**, it traces the road surface instead: It starts at `AC_START_0`, using the grid slots to work out the driving direction. From there it walks forward, casting rays left and right to find both track edges, and stops when the loop closes. Widths that suddenly jump, for example at a pit entry, exit or run-off, are clamped. This keeps the pit lane from being treated as racing surface.
    **Road splits:** if the road divides around an island (two drivable routes, e.g. an alternative layout, a bypass or an access road), the tool works out both routes and saves `junctions.png`. It opens the picture and asks in the console which way to go at each split: **A** (orange, solid) or **B** (blue, dashed). Your answers are printed as a code such as `--choices BAA` so you can re-run without being asked again.
    If the track has a `map.png` that lines up with the road (even one that could not be traced into a full lap), it decides the splits itself: the branch that runs on the map's line (80 % or more of it) is the track, and the other one (a service road, run-off or another layout's road) is dropped without asking. If both branches are on the map, A is kept. You are only asked about splits the map does not cover, and those are shown with the map drawn in green under both routes. `--choices` still overrides the map.
-4. **Optimises the racing line.** Every centreline node can slide sideways inside the track, keeping `--margin` metres from each edge.
+4. **Optimises the racing line.** Every centreline node can slide sideways inside the track, keeping `--margin` metres from each edge. Where a wall or barrier (`WALL` meshes at road height) stands at the edge, it keeps `--wall-clearance` metres (default 2.5) from the wall instead: `--margin` is measured to the middle of the car, which is fine next to a kerb but leaves the car's side ~20 cm off a wall.
    First it finds the minimum-curvature line (∫κ² ds, L-BFGS-B with an analytic gradient). That line is smooth, but it treats turning on the approach to a corner as just as costly as turning at the apex, so it often stays near mid-track before a corner instead of swinging out to the far edge.
    It then runs grip-weighted passes. Curvature is weighted by how much lateral grip the car is using at that point (from the speed estimate), so turning mid-corner is expensive and moving across the track on the approach or exit is almost free. The result is the real-world line: out to the far edge before the corner, clip the apex, run out to the edge on exit. The pass with the best estimated lap is kept (on Spa, about 2 s faster than plain minimum curvature).
-   It also keeps lane changes out of braking zones: the line moves to the outside before the braking point instead of crossing the track while the car brakes hard, which makes AI cars lock up or run wide. The speed estimate brakes mostly in a straight line too, so the target speeds and brake points written into the line don't ask the AI to trail-brake at the limit.
+   It also keeps lane changes out of braking zones: the line moves to the outside before the braking point instead of crossing the track while the car brakes hard, which makes AI cars lock up or run wide. The speed estimate counts crests and compressions: over a crest the car goes light and has less grip, so it is slower there (Raidillon at Spa); a compression adds grip, but only half of it is counted. It brakes mostly in a straight line too, so the target speeds and brake points written into the line don't ask the AI to trail-brake at the limit.
 5. **Writes `fast_lane.ai`.** Points are spaced 1 m apart, and their heights come from the road surface. Point 0 is placed on the start/finish line (`AC_TIME_0_L/R`).
    The file is written in AC's full format: the points, an 18-value payload per point (target speed, gas/brake, corner radius, distance to the left/right track edge, road normal, direction, grade) and the spatial lookup grid AC uses to find the nearest point. AC does not rebuild these from a points-only file, so all of it is computed here.
 6. **Writes the track edges, `side_l.csv` and `side_r.csv`.** One row per `fast_lane.ai` point: the left/right track edge next to that point (`x, y, -z`, as AC stores them) and the distance along the edge (0 to 1). These go in the layout's `data` folder.

@@ -144,6 +144,10 @@ TIPS = {
     "margin": "How close the centre of the AI car gets to the track edge, in metres (about half a car width).\n"
               "Lower (e.g. 0.9): uses more of the track and the kerbs.\n"
               "Higher: keeps AI cars further from walls and grass. Default 1.2.",
+    "wall": "Where a wall or barrier is right at the track edge, the centre of the AI car keeps at least this\n"
+            "far from it, in metres (the edge distance above is too close there: 1.2 m from a wall leaves\n"
+            "the car's side about 20 cm off it). Higher: more room beside walls, a little slower.\n"
+            "0 = off. Default 2.5.",
     "kerbs": "On: kerbs count as track, so the line can use them (as far as 'How far onto kerbs' allows).\n"
              "Off: the track ends where the kerbs start.",
     "reverse": "Make the line for driving the track the other way round (for reverse layouts). "
@@ -201,6 +205,7 @@ class App(tk.Tk):
         self.v_main_only = tk.BooleanVar(value=self.cfg.get("main_surface", True))
         self.v_pit_speed = tk.DoubleVar(value=self.cfg.get("pit_speed", 70.0))
         self.v_kerb_w = tk.DoubleVar(value=self.cfg.get("kerb_use", 0.5))
+        self.v_wall = tk.DoubleVar(value=self.cfg.get("wall_clearance", 2.5))
         self.v_passes = tk.IntVar(value=self.cfg.get("passes", 5))
         self.v_mu = tk.DoubleVar(value=self.cfg.get("mu", 1.3))
         self.v_vmax = tk.DoubleVar(value=self.cfg.get("vmax", 290.0))
@@ -240,7 +245,8 @@ class App(tk.Tk):
                "passes": int(self._num(self.v_passes, 5)), "mu": self._num(self.v_mu, 1.3),
                "vmax": self._num(self.v_vmax, 290.0), "pit": self.v_pit.get(), "hints": self.v_hints.get(),
                "main_surface": self.v_main_only.get(),
-               "pit_speed": self._num(self.v_pit_speed, 70.0), "kerb_use": self._num(self.v_kerb_w, 0.5)}
+               "pit_speed": self._num(self.v_pit_speed, 70.0), "kerb_use": self._num(self.v_kerb_w, 0.5),
+               "wall_clearance": self._num(self.v_wall, 2.5)}
         try:
             json.dump(cfg, open(SETTINGS, "w", encoding="utf-8"), indent=1)
         except Exception:
@@ -314,6 +320,7 @@ class App(tk.Tk):
         check(adv, 4, "Race only on the surfaces the route uses (ignore aprons / run-off)", self.v_main_only,
               "main_only", padx=6, pady=3)
         self._spin(adv, 5, "How far onto kerbs (m)", self.v_kerb_w, 0.0, 3.0, 0.25, TIPS["kerb_w"])
+        self._spin(adv, 6, "Distance from walls (m)", self.v_wall, 0.0, 6.0, 0.25, TIPS["wall"])
 
         f = ttk.LabelFrame(left, text="3. Run", padding=6)
         f.pack(fill="x")
@@ -492,7 +499,8 @@ class App(tk.Tk):
         if not self.v_main_only.get():
             argv.append("--all-surfaces")
         argv += ["--pit-speed", str(self._num(self.v_pit_speed, 70.0)),
-                 "--kerb-width", str(self._num(self.v_kerb_w, 0.5))]
+                 "--kerb-width", str(self._num(self.v_kerb_w, 0.5)),
+                 "--wall-clearance", str(self._num(self.v_wall, 2.5))]
         args = make_parser().parse_args(argv)
         self._save()
         self.txt.configure(state="normal")

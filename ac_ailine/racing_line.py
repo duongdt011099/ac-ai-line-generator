@@ -4,7 +4,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 import numpy as np
-from scipy import sparse
+from scipy import ndimage, sparse
 from scipy.interpolate import CubicSpline
 from scipy.optimize import lsq_linear
 
@@ -120,12 +120,17 @@ def _energy_total(alpha, c, n, closed, w, bz, lam, h):
 
 def optimise(cl: Centerline, margin: float = 1.0, spacing: float = 3.0,
              iterations: int = 3, refine_passes: int = 5, mu: float = 1.3, a_acc: float = 6.0,
-             a_brake: float = 11.0, v_max: float = 85.0, brake_lane_penalty: float = 0.01, log=print):
+             a_brake: float = 11.0, v_max: float = 85.0, brake_lane_penalty: float = 0.01,
+             wall_left=None, wall_right=None, wall_clear: float = 2.5, log=print):
     """Racing line.
 
     1. Minimum-curvature line: each node of the (resampled) centreline may slide
        along its normal by alpha (left = +) inside -(w_right - margin) .. (w_left - margin);
        minimise sum(theta_i^2 / l_i) with L-BFGS-B (bounded, analytic gradient).
+       Where a wall stands at the track edge (wall_left / wall_right: distance from the
+       centreline to the wall along the normal, per centreline point), the line also stays
+       wall_clear m from it: margin is measured to the middle of the car, so 1.2 m from a
+       kerb is fine but 1.2 m from a wall leaves the car's side ~20 cm off it.
     2. No lane changes while braking: the minimum-curvature line often crosses the
        track inside a braking zone (it starts setting up the corner while the car is
        braking hard). AI cars given that line lock up / run wide. Moving sideways in
@@ -139,10 +144,17 @@ def optimise(cl: Centerline, margin: float = 1.0, spacing: float = 3.0,
     """
     from scipy.optimize import minimize
     from scipy import ndimage
-    cxz, cy, wl, wr = resample(cl.xz, spacing, cl.closed, cl.y, cl.w_left, cl.w_right)
+    big = np.full(len(cl.xz), 1e3)
+    wall_l = big if wall_left is None else np.minimum(wall_left, 1e3)
+    wall_r = big if wall_right is None else np.minimum(wall_right, 1e3)
+    cxz, cy, wl, wr, dwl, dwr = resample(cl.xz, spacing, cl.closed, cl.y, cl.w_left, cl.w_right, wall_l, wall_r)
     n = left_normals(cxz, cl.closed)
-    ub = np.maximum(wl - margin, 0.0)
-    lb = -np.maximum(wr - margin, 0.0)
+    ub = np.maximum(np.minimum(wl - margin, dwl - wall_clear), 0.0)
+    lb = -np.maximum(np.minimum(wr - margin, dwr - wall_clear), 0.0)
+    held = int(np.sum((dwl - wall_clear < wl - margin) | (dwr - wall_clear < wr - margin)))
+    if held:
+        log(f"walls: the line keeps {wall_clear:.1f} m from walls at the track edge "
+            f"({held * spacing:,.0f} m of track has one close)")
     if not cl.closed:
         lb[[0, -1]], ub[[0, -1]] = 0.0, 0.0
     bad = lb > ub
@@ -222,11 +234,40 @@ def spline_line(line_xz: np.ndarray, closed: bool, spacing: float = 1.0):
     return p, sn, k
 
 
-def speed_profile(s, k, closed, mu=1.3, a_acc=6.0, a_brake=11.0, v_max=85.0, g=9.81):
-    """Forward/backward pass with a friction ellipse. Returns v (m/s)."""
+def vertical_curvature(s, y, closed, smooth=8.0):
+    """d2y/ds2 along the line (1/m), smoothed over ~`smooth` m: < 0 over a crest (the car goes
+    light, v^2 * kv below 0), > 0 in a compression (the car is pressed into the road)."""
+    sp = float(np.median(np.diff(s))) if len(s) > 1 else 1.0
+    mode = "wrap" if closed else "nearest"
+    yy = ndimage.gaussian_filter1d(np.asarray(y, float), smooth / sp, mode=mode)
+    d2y = np.gradient(np.gradient(yy, sp), sp)
+    return ndimage.gaussian_filter1d(d2y, smooth / sp, mode=mode)
+
+
+def speed_profile(s, k, closed, mu=1.3, a_acc=6.0, a_brake=11.0, v_max=85.0, g=9.81, kv=None):
+    """Forward/backward pass with a friction ellipse. Returns v (m/s).
+
+    kv: vertical curvature (vertical_curvature). The grip the tyres have depends on how hard
+    the car is pressed into the road, g + v^2 * kv: over a crest (Raidillon at Spa) the car
+    goes light while it is turning, so it must be slower there. Compressions add grip, but
+    only half of it is counted (cap +0.3 g): the AI has to be stable at the bottom too."""
     n = len(s)
-    v_corner = np.sqrt(mu * g / np.maximum(np.abs(k), 1e-6))
-    v_lim = np.minimum(v_corner, v_max)
+    if kv is None:
+        kv = np.zeros(n)
+    kv = np.where(kv > 0, 0.5 * kv, kv)
+
+    def g_eff(v, kvi):
+        return np.clip(g + v * v * kvi, 0.15 * g, 1.3 * g)
+
+    # corner speed with the load: v^2 |k| = mu (g + v^2 kv)  ->  v^2 = mu g / (|k| - mu kv)
+    den = np.abs(k) - mu * kv
+    v_corner = np.sqrt(mu * g / np.maximum(den, 1e-6))
+    v_corner = np.where(den > 1e-6, v_corner, np.inf)
+    # and never so fast over a crest that the car takes off (keep at least 0.25 g of load)
+    v_crest = np.where(kv < -1e-6, np.sqrt(0.75 * g / np.maximum(-kv, 1e-6)), np.inf)
+    v_lim = np.minimum(np.minimum(v_corner, v_crest), v_max)
+    # vertical curvature per point, repeated like the other arrays for the passes below
+    kvv = np.tile(kv, 3 if closed else 1)
     ds = np.diff(s)
     ds = np.r_[ds, ds[-1]] if not closed else np.r_[ds, (s[1] - s[0])]
     reps = 3 if closed else 1
@@ -235,24 +276,25 @@ def speed_profile(s, k, closed, mu=1.3, a_acc=6.0, a_brake=11.0, v_max=85.0, g=9
     dss = np.tile(ds, reps)
     m = len(vl)
 
-    def avail(v, kabs, amax):
-        lat = v * v * kabs / (mu * g)
+    def avail(v, kabs, amax, kvi=0.0):
+        lat = v * v * kabs / (mu * g_eff(v, kvi))
         return amax * np.sqrt(np.clip(1 - lat * lat, 0, 1))
 
-    def avail_brake(v, kabs):
+    def avail_brake(v, kabs, kvi=0.0):
         # Brake (mostly) in a straight line: braking power drops off quickly once the
         # car is turning, so the speed is already down before turn-in. A friction
         # ellipse here would mean trail-braking at the limit, and AI cars that are given
         # those brake points lock up / run wide into the corner.
-        lat = np.clip(v * v * kabs / (mu * g), 0, 1)
-        return a_brake * max(0.1, (1 - lat) ** 2)
+        ge = g_eff(v, kvi)
+        lat = np.clip(v * v * kabs / (mu * ge), 0, 1)
+        return a_brake * (ge / g) * max(0.1, (1 - lat) ** 2)
 
     v = vl.copy()
     for i in range(1, m):           # acceleration
-        a = avail(v[i - 1], kk[i - 1], a_acc) * max(0.15, 1 - v[i - 1] / v_max)
+        a = avail(v[i - 1], kk[i - 1], a_acc, kvv[i - 1]) * max(0.15, 1 - v[i - 1] / v_max)
         v[i] = min(v[i], np.sqrt(v[i - 1] ** 2 + 2 * a * dss[i - 1]))
     for i in range(m - 2, -1, -1):  # braking
-        a = avail_brake(v[i + 1], kk[i + 1])
+        a = avail_brake(v[i + 1], kk[i + 1], kvv[i + 1])
         v[i] = min(v[i], np.sqrt(v[i + 1] ** 2 + 2 * a * dss[i]))
     v = v[n:2 * n] if closed else v
     dv = np.gradient(v ** 2 / 2, s) if not closed else \

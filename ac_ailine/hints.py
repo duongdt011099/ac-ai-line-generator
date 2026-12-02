@@ -77,6 +77,48 @@ def _wall_points(wall_tris, step=0.5):
     return np.unique(np.round(np.concatenate(pts), 2), axis=0)
 
 
+def wall_distances(cl, wall_tris, reach=4.0, step=0.25):
+    """(left, right): distance from each centreline point along its normal to the first wall
+    at road height, within the track width + `reach` m (inf where there is none). Walls well
+    inside the track (an overpass, a gantry) are ignored."""
+    n_pts = len(cl.xz)
+    inf = np.full(n_pts, np.inf)
+    if wall_tris is None or len(wall_tris) == 0:
+        return inf, inf.copy()
+    pts = []
+    for a, b in ((0, 1), (1, 2), (2, 0)):
+        A, B = wall_tris[:, a], wall_tris[:, b]
+        L = np.linalg.norm(B - A, axis=1)
+        k = np.clip(np.ceil(L / 0.5).astype(int), 1, 2000)
+        for kk in np.unique(k):
+            sel = k == kk
+            t = np.linspace(0, 1, kk + 1)
+            pts.append((A[sel, None, :] + (B - A)[sel, None, :] * t[None, :, None]).reshape(-1, 3))
+    P = np.concatenate(pts)
+    # y squeezed: a wall point counts within ~0.5 m sideways and ~2.5 m up/down of the road
+    tree = cKDTree(np.c_[P[:, 0], P[:, 1] * 0.2, P[:, 2]])
+    nrm = left_normals(cl.xz, cl.closed)
+    out = []
+    for sgn, w in ((1.0, cl.w_left), (-1.0, cl.w_right)):
+        d = inf.copy()
+        todo = np.ones(n_pts, bool)
+        for t in np.arange(0.0, float(np.max(w)) + reach + step, step):
+            sel = todo & (t <= w + reach) & (t >= 0.5 * w)
+            if not sel.any():
+                continue
+            q = cl.xz[sel] + sgn * t * nrm[sel]
+            dist, _ = tree.query(np.c_[q[:, 0], cl.y[sel] * 0.2, q[:, 1]], distance_upper_bound=0.5)
+            hit = np.isfinite(dist)
+            idx = np.nonzero(sel)[0][hit]
+            d[idx] = t
+            todo[idx] = False
+        # posts and gaps in a barrier: the nearest wall within +-5 m along the track counts
+        win = max(1, int(round(5.0 / max(float(np.median(np.linalg.norm(np.diff(cl.xz, axis=0), axis=1))), 0.1))))
+        d = ndimage.minimum_filter1d(d, 2 * win + 1, mode="wrap" if cl.closed else "nearest")
+        out.append(d)
+    return out[0], out[1]
+
+
 def make_hints(rl, wall_tris=None, mu=1.3, log=print):
     """Returns a list of sections: (name, start_frac, end_frac, {key: value}, comment)."""
     xz, s, v = rl.xz, rl.s, rl.speed
